@@ -21,7 +21,7 @@ An open-source, setting-agnostic 2D tactical skirmish wargame engine powered by 
 - **Faction Studio (Force Builder)**
   Author factions, Hero chassis, slot & backpack loadouts, Minion squads, Gear cards, and Instant cards directly in the browser. Custom content persists automatically in `localStorage`.
 - **Map Maker & Seeded Procedural Arenas**
-  Draw cover polygons and objectives with box/poly tooling, lock symmetry, test Line-of-Sight rays, or generate reproducible maps from a seed across open-arena and dungeon archetypes (`Rooms`, `Caverns`, `Warren`, `Labyrinth`), densities, symmetry modes, and optional deployment zones (disable them for RPG-style encounter maps).
+  Draw cover polygons and objectives with box/poly tooling, lock symmetry, test Line-of-Sight rays, or generate reproducible maps from a seed across open-arena and dungeon archetypes (`Rooms`, `Caverns`, `Warren`, `Labyrinth`), densities, symmetry modes, and optional deployment zones (disable them for RPG-style encounter maps). See the [Map Builder & Generator Guide](docs/MAP_BUILDER.md).
 - **JSON / TypeScript Export & Import**
   Export individual factions, maps, or complete engine bundles as JSON, generate ready-to-commit TypeScript faction/scenario modules, and validate/import pasted JSON packs.
 
@@ -33,7 +33,7 @@ The **Start Menu** (`StartMenuModal`) launches three workspaces:
 
 1. **Sandbox** — the interactive 2D tabletop match with HUD, card tray, combat log, defense/breach/instant-swap modals, and victory overlay.
 2. **Force Builder (Faction Studio)** — full CRUD for factions, Heroes, Minions, Gear cards, and Instant cards, with validation and a "Launch Custom Match" shortcut.
-3. **Map Editor (Map Maker)** — terrain polygon and objective authoring, LoS testing against the authored arena, symmetry-assisted drawing, optional deployment zones, and seeded procedural map generation including **Dungeon Rooms**, **Dungeon Caverns**, **Dungeon Warren**, and **Dungeon Labyrinth** styles.
+3. **Map Editor (Map Maker)** — terrain polygon and objective authoring, LoS testing against the authored arena, symmetry-assisted drawing, optional deployment zones, and seeded procedural map generation including **Dungeon Rooms**, **Dungeon Caverns**, **Dungeon Warren**, and **Dungeon Labyrinth** styles. See the [Map Builder & Generator Guide](docs/MAP_BUILDER.md) for the full workflow.
 
 ---
 
@@ -42,7 +42,8 @@ The **Start Menu** (`StartMenuModal`) launches three workspaces:
 ```text
 PF2eWar/
 ├── docs/
-│   └── DESIGN.md               # Authoritative engine rules, PF2e tables, & architecture spec
+│   ├── DESIGN.md               # Authoritative engine rules, PF2e tables, & architecture spec
+│   └── MAP_BUILDER.md          # Map Editor, generator, and LoS tester user guide
 ├── src/
 │   ├── sim/                    # Pure TypeScript simulation core (zero UI dependencies)
 │   │   ├── types.ts            # Domain models (FactionMeta, HeroUnit, MinionSquadUnit, GameState)
@@ -132,7 +133,7 @@ The simulation core (`src/sim/`) is decoupled from any specific setting or unit 
 You can also do all of the above visually without touching code:
 
 - Open **Force Builder** to create or edit factions, units, cards, and instants, then jump straight into a match with **Launch Custom Match**.
-- Open **Map Editor** to draw terrain/objectives, test LoS, or generate a seeded arena, then play or export it.
+- Open **Map Editor** to draw terrain/objectives, test LoS, or generate a seeded arena, then play or export it. See the [Map Builder & Generator Guide](docs/MAP_BUILDER.md) for tool shortcuts, generator options, archetype behavior, and workflows.
 - Use **Export / Import** to share content: exports support JSON (single faction, single scenario, or full bundle) and generated TypeScript modules; imports validate pasted JSON before merging it into your local content library.
 
 ---
