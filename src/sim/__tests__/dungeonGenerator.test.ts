@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialGameState } from '../engine';
-import { generateDungeonLayout, DungeonGrid, DungeonLayoutOptions } from '../dungeonGenerator';
+import {
+  DungeonArchetype,
+  DungeonGrid,
+  DungeonLayoutOptions,
+  generateDungeonLayout,
+} from '../dungeonGenerator';
 import {
   getUnitCenterPositions,
   isValidPosition,
@@ -9,10 +14,47 @@ import {
 } from '../geometry';
 import { generateProceduralScenario, MapArchetype } from '../mapGenerator';
 
-const DUNGEON_ARCHETYPES: Array<'DUNGEON_ROOMS' | 'DUNGEON_CAVERNS'> = [
+const DUNGEON_ARCHETYPES: DungeonArchetype[] = [
   'DUNGEON_ROOMS',
   'DUNGEON_CAVERNS',
+  'DUNGEON_WARREN',
+  'DUNGEON_MAZE',
 ];
+
+function everyFloorCellSupports2x2(floor: boolean[][]): boolean {
+  const rows = floor.length;
+  const cols = floor[0]?.length ?? 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!floor[r][c]) continue;
+      let inBlock = false;
+      for (const [dr, dc] of [
+        [0, 0],
+        [0, -1],
+        [-1, 0],
+        [-1, -1],
+      ]) {
+        const r0 = r + dr;
+        const c0 = c + dc;
+        if (
+          r0 >= 0 &&
+          c0 >= 0 &&
+          r0 + 1 < rows &&
+          c0 + 1 < cols &&
+          floor[r0][c0] &&
+          floor[r0][c0 + 1] &&
+          floor[r0 + 1][c0] &&
+          floor[r0 + 1][c0 + 1]
+        ) {
+          inBlock = true;
+          break;
+        }
+      }
+      if (!inBlock) return false;
+    }
+  }
+  return true;
+}
 
 function isConnected(floor: boolean[][]): boolean {
   const rows = floor.length;
@@ -71,8 +113,8 @@ function assertDungeonInvariants(layout: ReturnType<typeof generateDungeonLayout
   }
 }
 
-describe('Dungeon & Cavern Map Generators', () => {
-  it('is deterministic per seed and distinct across seeds for both dungeon archetypes', () => {
+describe('Dungeon, Cavern, Warren & Maze Map Generators', () => {
+  it('is deterministic per seed and distinct across seeds for all dungeon archetypes', () => {
     for (const archetype of DUNGEON_ARCHETYPES) {
       const a1 = generateProceduralScenario({
         seed: 'dungeon-seed-01',
@@ -104,7 +146,7 @@ describe('Dungeon & Cavern Map Generators', () => {
     }
   });
 
-  it('produces connected floor grids with valid objective clearance for all densities/counts', () => {
+  it('produces connected 3-inch-wide floor grids with valid objective clearance for all densities/counts', () => {
     const densities: DungeonLayoutOptions['density'][] = ['SPARSE', 'STANDARD', 'DENSE'];
     const counts: Array<1 | 3 | 5> = [1, 3, 5];
 
@@ -124,6 +166,7 @@ describe('Dungeon & Cavern Map Generators', () => {
 
           assertDungeonInvariants(layout, objectiveCount);
           expect(isConnected(layout.grid.floor)).toBe(true);
+          expect(everyFloorCellSupports2x2(layout.grid.floor)).toBe(true);
 
           const floorCount = layout.grid.floor.reduce(
             (sum, row) => sum + row.filter(Boolean).length,

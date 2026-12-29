@@ -15,6 +15,7 @@ import {
 import { evaluateLineOfSight, minDistanceToPolygon, pointInPolygon, vecDist } from '../../sim/geometry';
 import {
   generateProceduralScenario,
+  isDungeonMapArchetype,
   MapArchetype,
   MapDensity,
   MapSymmetry,
@@ -76,8 +77,7 @@ export const MapMakerView: React.FC = () => {
   const [procObjectives, setProcObjectives] = useState<1 | 3 | 5>(3);
   const [procDeployZones, setProcDeployZones] = useState(true);
   const [procDeployWidth, setProcDeployWidth] = useState(7);
-  const isDungeonArchetype =
-    procArchetype === 'DUNGEON_ROOMS' || procArchetype === 'DUNGEON_CAVERNS';
+  const isDungeonArchetype = isDungeonMapArchetype(procArchetype);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -745,10 +745,8 @@ export const MapMakerView: React.FC = () => {
               value={procArchetype}
               onChange={(e) => {
                 const next = e.target.value as MapArchetype;
-                const prevDungeon =
-                  procArchetype === 'DUNGEON_ROOMS' || procArchetype === 'DUNGEON_CAVERNS';
-                const nextDungeon =
-                  next === 'DUNGEON_ROOMS' || next === 'DUNGEON_CAVERNS';
+                const prevDungeon = isDungeonMapArchetype(procArchetype);
+                const nextDungeon = isDungeonMapArchetype(next);
                 setProcArchetype(next);
                 if (prevDungeon !== nextDungeon) {
                   setProcDeployZones(!nextDungeon);
@@ -762,6 +760,8 @@ export const MapMakerView: React.FC = () => {
               <option value="CORRIDOR_MAZE">Archetype: Corridor Maze</option>
               <option value="DUNGEON_ROOMS">Archetype: Dungeon Rooms</option>
               <option value="DUNGEON_CAVERNS">Archetype: Dungeon Caverns</option>
+              <option value="DUNGEON_WARREN">Archetype: Dungeon Warren</option>
+              <option value="DUNGEON_MAZE">Archetype: Dungeon Labyrinth</option>
             </select>
             <select
               value={procDensity}

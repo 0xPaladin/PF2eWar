@@ -4,17 +4,22 @@ import { ObjectiveMarker, TerrainPolygon, Vec2 } from './types';
 /**
  * Dungeon/cavern grid generators.
  *
- * The room-and-corridor graph and cellular-automaton cave rules are adapted
- * from rot.js (https://github.com/ondras/rot.js), Copyright (c) 2012-now()
- * Ondrej Zara, distributed under the BSD-3-Clause license. See
- * THIRD_PARTY_NOTICES.md for the full license text.
+ * The room-and-corridor graph, organic room-growth warren, braided maze layout,
+ * and cellular-automaton cave rules are adapted from rot.js
+ * (https://github.com/ondras/rot.js), Copyright (c) 2012-now() Ondrej Zara,
+ * distributed under the BSD-3-Clause license. See THIRD_PARTY_NOTICES.md for
+ * the full license text.
  *
  * Unlike rot.js, these generators use the engine's injected deterministic RNG
  * instead of a global RNG/time limit, and emit inch-space TerrainPolygons that
  * preserve PF2eWar's 2-wide-cell (3") minimum passage width for miniature bases.
  */
 
-export type DungeonArchetype = 'DUNGEON_ROOMS' | 'DUNGEON_CAVERNS';
+export type DungeonArchetype =
+  | 'DUNGEON_ROOMS'
+  | 'DUNGEON_CAVERNS'
+  | 'DUNGEON_WARREN'
+  | 'DUNGEON_MAZE';
 export type DungeonDensity = 'SPARSE' | 'STANDARD' | 'DENSE';
 
 export const DUNGEON_CELL_IN = 1.5;
@@ -381,6 +386,245 @@ function generateCavernGrid(
   return bestFloor ?? emptyFloor(rows, cols);
 }
 
+interface WarrenRoom extends DungeonRoom {
+  cx: number;
+  cy: number;
+}
+
+function rectIsFree(
+  floor: boolean[][],
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): boolean {
+  const rows = floor.length;
+  const cols = floor[0].length;
+  for (let ry = Math.max(0, y - 1); ry <= Math.min(rows - 1, y + h); ry++) {
+    for (let rx = Math.max(0, x - 1); rx <= Math.min(cols - 1, x + w); rx++) {
+      if (floor[ry][rx]) return false;
+    }
+  }
+  return true;
+}
+
+function fillRoom(floor: boolean[][], x: number, y: number, w: number, h: number): void {
+  for (let ry = y; ry < y + h; ry++) {
+    for (let rx = x; rx < x + w; rx++) {
+      floor[ry][rx] = true;
+    }
+  }
+}
+
+/**
+ * Digger/Tyrant-inspired organic growth: starts from a central chamber and
+ * dices new rooms off existing rooms via short 2-cell-wide corridors.
+ */
+function generateWarrenGrid(
+  frame: GridFrame,
+  rng: () => number,
+  density: DungeonDensity,
+  objectiveCount: number
+): boolean[][] {
+  const { cols, rows } = frame;
+  const floor = emptyFloor(rows, cols);
+  const roomMaxW = Math.min(cols >= 20 ? 5 : 4, Math.max(3, cols - 4));
+  const roomMaxH = Math.min(4, Math.max(3, rows - 4));
+
+  const baseTarget =
+    density === 'SPARSE' ? 5 : density === 'STANDARD' ? 7 : 10;
+  const areaCap = Math.max(objectiveCount, Math.floor((cols * rows) / 28));
+  const targetRooms = Math.max(objectiveCount, Math.min(baseTarget, areaCap));
+
+  const rooms: WarrenRoom[] = [];
+
+  const seedW = randInt(rng, 3, roomMaxW);
+  const seedH = randInt(rng, 3, roomMaxH);
+  const seedX = clamp(
+    Math.floor((cols - seedW) / 2) + randInt(rng, -1, 1),
+    1,
+    cols - 1 - seedW
+  );
+  const seedY = clamp(
+    Math.floor((rows - seedH) / 2) + randInt(rng, -1, 1),
+    1,
+    rows - 1 - seedH
+  );
+  fillRoom(floor, seedX, seedY, seedW, seedH);
+  rooms.push({ x: seedX, y: seedY, w: seedW, h: seedH, cx: seedX + seedW / 2, cy: seedY + seedH / 2 });
+
+  let attempts = 0;
+  while (rooms.length < targetRooms && attempts < 450) {
+    attempts++;
+    const src = rooms[randInt(rng, 0, rooms.length - 1)];
+    const side = randInt(rng, 0, 3); // 0 E, 1 W, 2 S, 3 N
+    const w = randInt(rng, 3, roomMaxW);
+    const h = randInt(rng, 3, roomMaxH);
+    const corridorLen = randInt(rng, 2, 4);
+
+    let newX = 0;
+    let newY = 0;
+    let corridorAnchorX = 0;
+    let corridorAnchorY = 0;
+
+    if (side === 0 || side === 1) {
+      corridorAnchorY = clamp(randInt(rng, src.y, src.y + src.h - 2), 1, rows - 3);
+      newY = randInt(rng, corridorAnchorY - h + 2, corridorAnchorY);
+      newX = side === 0 ? src.x + src.w + corridorLen : src.x - corridorLen - w;
+    } else {
+      corridorAnchorX = clamp(randInt(rng, src.x, src.x + src.w - 2), 1, cols - 3);
+      newX = randInt(rng, corridorAnchorX - w + 2, corridorAnchorX);
+      newY = side === 2 ? src.y + src.h + corridorLen : src.y - corridorLen - h;
+    }
+
+    if (
+      newX < 1 ||
+      newY < 1 ||
+      newX + w - 1 > cols - 2 ||
+      newY + h - 1 > rows - 2
+    ) {
+      continue;
+    }
+    if (!rectIsFree(floor, newX, newY, w, h)) continue;
+
+    if (side === 0) {
+      carveHorizontal(floor, frame, src.x + src.w, newX - 1, corridorAnchorY);
+    } else if (side === 1) {
+      carveHorizontal(floor, frame, newX + w, src.x - 1, corridorAnchorY);
+    } else if (side === 2) {
+      carveVertical(floor, frame, corridorAnchorX, src.y + src.h, newY - 1);
+    } else {
+      carveVertical(floor, frame, corridorAnchorX, newY + h, src.y - 1);
+    }
+
+    fillRoom(floor, newX, newY, w, h);
+    rooms.push({ x: newX, y: newY, w, h, cx: newX + w / 2, cy: newY + h / 2 });
+  }
+
+  return floor;
+}
+
+/**
+ * Divided/braided block maze: logical maze nodes are 2x2-floor chambers
+ * separated by 1-cell walls. Openings are 2 cells wide (3"), so bases can
+ * traverse the labyrinth while still feeling like a dungeon maze.
+ */
+function generateMazeGrid(
+  frame: GridFrame,
+  rng: () => number,
+  density: DungeonDensity
+): boolean[][] {
+  const { cols, rows } = frame;
+  const floor = emptyFloor(rows, cols);
+  const mazeCols = Math.max(2, Math.floor((cols - 1) / 3));
+  const mazeRows = Math.max(2, Math.floor((rows - 1) / 3));
+  const footprintW = mazeCols * 3 + 1;
+  const footprintH = mazeRows * 3 + 1;
+  const originX = Math.floor((cols - footprintW) / 2);
+  const originY = Math.floor((rows - footprintH) / 2);
+
+  const nodeX = (gx: number) => originX + 1 + gx * 3;
+  const nodeY = (gy: number) => originY + 1 + gy * 3;
+
+  for (let gy = 0; gy < mazeRows; gy++) {
+    for (let gx = 0; gx < mazeCols; gx++) {
+      fillRoom(floor, nodeX(gx), nodeY(gy), 2, 2);
+    }
+  }
+
+  const edgeKey = (agx: number, agy: number, bgx: number, bgy: number) => {
+    const a = agy * mazeCols + agx;
+    const b = bgy * mazeCols + bgx;
+    return a < b ? `${a}-${b}` : `${b}-${a}`;
+  };
+
+  const opened = new Set<string>();
+  const openWall = (gx: number, gy: number, ngx: number, ngy: number) => {
+    if (ngx === gx + 1) {
+      const wallCol = nodeX(gx) + 2;
+      floor[nodeY(gy)][wallCol] = true;
+      floor[nodeY(gy) + 1][wallCol] = true;
+    } else if (ngx === gx - 1) {
+      const wallCol = nodeX(gx) - 1;
+      floor[nodeY(gy)][wallCol] = true;
+      floor[nodeY(gy) + 1][wallCol] = true;
+    } else if (ngy === gy + 1) {
+      const wallRow = nodeY(gy) + 2;
+      floor[wallRow][nodeX(gx)] = true;
+      floor[wallRow][nodeX(gx) + 1] = true;
+    } else if (ngy === gy - 1) {
+      const wallRow = nodeY(gy) - 1;
+      floor[wallRow][nodeX(gx)] = true;
+      floor[wallRow][nodeX(gx) + 1] = true;
+    }
+    opened.add(edgeKey(gx, gy, ngx, ngy));
+  };
+
+  const visited = Array.from({ length: mazeRows }, () =>
+    Array.from({ length: mazeCols }, () => false)
+  );
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  const startGx = randInt(rng, 0, mazeCols - 1);
+  const startGy = randInt(rng, 0, mazeRows - 1);
+  const stack: Array<{ gx: number; gy: number }> = [{ gx: startGx, gy: startGy }];
+  visited[startGy][startGx] = true;
+  let visitedCount = 1;
+
+  while (stack.length > 0 && visitedCount < mazeCols * mazeRows) {
+    const cur = stack[stack.length - 1];
+    const candidates = shuffleWithRng(rng, dirs)
+      .map(([dx, dy]) => ({ gx: cur.gx + dx, gy: cur.gy + dy }))
+      .filter(
+        ({ gx, gy }) =>
+          gx >= 0 &&
+          gy >= 0 &&
+          gx < mazeCols &&
+          gy < mazeRows &&
+          !visited[gy][gx]
+      );
+
+    if (candidates.length === 0) {
+      stack.pop();
+      continue;
+    }
+
+    const next = candidates[0];
+    openWall(cur.gx, cur.gy, next.gx, next.gy);
+    visited[next.gy][next.gx] = true;
+    visitedCount++;
+    stack.push(next);
+  }
+
+  // Braid the maze with extra loops: sparser maps are more open, dense maps
+  // stay closer to a classic labyrinth.
+  const loopChance =
+    density === 'SPARSE' ? 0.35 : density === 'STANDARD' ? 0.2 : 0.08;
+  for (let gy = 0; gy < mazeRows; gy++) {
+    for (let gx = 0; gx < mazeCols; gx++) {
+      if (gx + 1 < mazeCols) {
+        const key = edgeKey(gx, gy, gx + 1, gy);
+        if (!opened.has(key) && rng() < loopChance) {
+          openWall(gx, gy, gx + 1, gy);
+        }
+      }
+      if (gy + 1 < mazeRows) {
+        const key = edgeKey(gx, gy, gx, gy + 1);
+        if (!opened.has(key) && rng() < loopChance) {
+          openWall(gx, gy, gx, gy + 1);
+        }
+      }
+    }
+  }
+
+  return floor;
+}
+
 interface ObjectiveCandidate {
   pos: Vec2;
   radiusIn: number;
@@ -571,10 +815,21 @@ export function generateDungeonLayout(options: DungeonLayoutOptions): DungeonLay
     DUNGEON_CELL_IN
   );
 
-  const floor =
-    options.archetype === 'DUNGEON_ROOMS'
-      ? generateRoomsGrid(frame, rng, options.density, options.objectiveCount)
-      : generateCavernGrid(frame, rng, options.density);
+  let floor: boolean[][];
+  switch (options.archetype) {
+    case 'DUNGEON_ROOMS':
+      floor = generateRoomsGrid(frame, rng, options.density, options.objectiveCount);
+      break;
+    case 'DUNGEON_CAVERNS':
+      floor = generateCavernGrid(frame, rng, options.density);
+      break;
+    case 'DUNGEON_WARREN':
+      floor = generateWarrenGrid(frame, rng, options.density, options.objectiveCount);
+      break;
+    case 'DUNGEON_MAZE':
+      floor = generateMazeGrid(frame, rng, options.density);
+      break;
+  }
 
   const grid: DungeonGrid = { ...frame, floor };
   const terrain = wallGridToTerrain(grid);

@@ -1,4 +1,4 @@
-import { generateDungeonLayout } from './dungeonGenerator';
+import { generateDungeonLayout, type DungeonArchetype } from './dungeonGenerator';
 import { minDistanceToPolygon, pointInPolygon, vecDist } from './geometry';
 import { createSeededRng } from './random';
 import {
@@ -18,7 +18,9 @@ export type MapArchetype =
   | 'FORTIFIED_CENTER'
   | 'CORRIDOR_MAZE'
   | 'DUNGEON_ROOMS'
-  | 'DUNGEON_CAVERNS';
+  | 'DUNGEON_CAVERNS'
+  | 'DUNGEON_WARREN'
+  | 'DUNGEON_MAZE';
 export type MapDensity = 'SPARSE' | 'STANDARD' | 'DENSE';
 export type MapSymmetry = 'ROTATIONAL_180' | 'MIRROR_X' | 'ASYMMETRIC';
 
@@ -179,7 +181,20 @@ const ARCHETYPE_NAMES: Record<MapArchetype, string> = {
   CORRIDOR_MAZE: 'Corridor Sector',
   DUNGEON_ROOMS: 'Dungeon Chambers',
   DUNGEON_CAVERNS: 'Cavern Network',
+  DUNGEON_WARREN: 'Dungeon Warren',
+  DUNGEON_MAZE: 'Dungeon Labyrinth',
 };
+
+const DUNGEON_ARCHETYPES: ReadonlySet<MapArchetype> = new Set<MapArchetype>([
+  'DUNGEON_ROOMS',
+  'DUNGEON_CAVERNS',
+  'DUNGEON_WARREN',
+  'DUNGEON_MAZE',
+]);
+
+export function isDungeonMapArchetype(archetype: MapArchetype): archetype is DungeonArchetype {
+  return DUNGEON_ARCHETYPES.has(archetype);
+}
 
 export function generateProceduralScenario(options: MapGeneratorOptions): ScenarioDef {
   const widthIn = options.widthIn ?? BOARD_WIDTH_IN;
@@ -193,7 +208,7 @@ export function generateProceduralScenario(options: MapGeneratorOptions): Scenar
   const scenarioName =
     options.name?.trim() || `${ARCHETYPE_NAMES[options.archetype]} [${sanitizedSeed}]`;
 
-  if (options.archetype === 'DUNGEON_ROOMS' || options.archetype === 'DUNGEON_CAVERNS') {
+  if (isDungeonMapArchetype(options.archetype)) {
     const layout = generateDungeonLayout({
       archetype: options.archetype,
       seed: options.seed,

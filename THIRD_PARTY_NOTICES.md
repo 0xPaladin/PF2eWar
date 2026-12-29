@@ -7,7 +7,7 @@ PF2eWar includes algorithms adapted from the following open-source projects.
 - Project: https://github.com/ondras/rot.js
 - Version referenced: 2.2.1
 - License: BSD-3-Clause
-- Usage: The room-and-corridor dungeon generator and cellular-automaton cavern rules in `src/sim/dungeonGenerator.ts` are adapted from rot.js's `Rogue`/`Uniform` dungeon layout and `Cellular` map generator concepts.
+- Usage: The dungeon generators in `src/sim/dungeonGenerator.ts` adapt concepts from rot.js's `Rogue`/`Uniform` room-and-corridor layout, `Cellular` cave automaton, `Digger`/`Tyrant` organic room growth, and `DividedMaze` labyrinth generation, using PF2eWar's own deterministic seeded RNG and grid-to-polygon conversion.
 
 ```text
 Copyright (c) 2012-now(), Ondrej Zara
