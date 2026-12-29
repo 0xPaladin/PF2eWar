@@ -1,4 +1,6 @@
+import { generateDungeonLayout } from './dungeonGenerator';
 import { minDistanceToPolygon, pointInPolygon, vecDist } from './geometry';
+import { createSeededRng } from './random';
 import {
   BOARD_HEIGHT_IN,
   BOARD_WIDTH_IN,
@@ -8,11 +10,15 @@ import {
   Vec2,
 } from './types';
 
+export { createSeededRng } from './random';
+
 export type MapArchetype =
   | 'CROSSFIRE_OVERPASS'
   | 'SHATTERED_RUINS'
   | 'FORTIFIED_CENTER'
-  | 'CORRIDOR_MAZE';
+  | 'CORRIDOR_MAZE'
+  | 'DUNGEON_ROOMS'
+  | 'DUNGEON_CAVERNS';
 export type MapDensity = 'SPARSE' | 'STANDARD' | 'DENSE';
 export type MapSymmetry = 'ROTATIONAL_180' | 'MIRROR_X' | 'ASYMMETRIC';
 
@@ -25,36 +31,8 @@ export interface MapGeneratorOptions {
   objectiveCount: 1 | 3 | 5;
   widthIn?: number;
   heightIn?: number;
-  deployZoneWidthIn?: number;
-}
-
-function xmur3(str: string): () => number {
-  let h = 1779033703 ^ str.length;
-  for (let i = 0; i < str.length; i++) {
-    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
-    h = (h << 13) | (h >>> 19);
-  }
-  return () => {
-    h = Math.imul(h ^ (h >>> 16), 2246822507);
-    h = Math.imul(h ^ (h >>> 13), 3266489909);
-    return (h ^= h >>> 16) >>> 0;
-  };
-}
-
-function mulberry32(seedNum: number): () => number {
-  let a = seedNum >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export function createSeededRng(seed: string): () => number {
-  const seedFn = xmur3(seed.trim() || 'pf2ewar-default');
-  return mulberry32(seedFn());
+  /** `null` or `0` disables deployment zones; omitted defaults to 7". */
+  deployZoneWidthIn?: number | null;
 }
 
 function roundCoord(val: number): number {
@@ -199,12 +177,44 @@ const ARCHETYPE_NAMES: Record<MapArchetype, string> = {
   SHATTERED_RUINS: 'Shattered Ruins',
   FORTIFIED_CENTER: 'Fortified Compound',
   CORRIDOR_MAZE: 'Corridor Sector',
+  DUNGEON_ROOMS: 'Dungeon Chambers',
+  DUNGEON_CAVERNS: 'Cavern Network',
 };
 
 export function generateProceduralScenario(options: MapGeneratorOptions): ScenarioDef {
   const widthIn = options.widthIn ?? BOARD_WIDTH_IN;
   const heightIn = options.heightIn ?? BOARD_HEIGHT_IN;
-  const deployZoneWidthIn = options.deployZoneWidthIn ?? 7;
+  const requestedDeploy = options.deployZoneWidthIn;
+  const hasDeployZones =
+    requestedDeploy !== null && (requestedDeploy === undefined || requestedDeploy > 0);
+  const deployZoneWidthIn = hasDeployZones ? requestedDeploy ?? 7 : 0;
+  const sanitizedSeed = options.seed.trim() || 'arena';
+  const scenarioId = `proc_${sanitizedSeed.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+  const scenarioName =
+    options.name?.trim() || `${ARCHETYPE_NAMES[options.archetype]} [${sanitizedSeed}]`;
+
+  if (options.archetype === 'DUNGEON_ROOMS' || options.archetype === 'DUNGEON_CAVERNS') {
+    const layout = generateDungeonLayout({
+      archetype: options.archetype,
+      seed: options.seed,
+      density: options.density,
+      objectiveCount: options.objectiveCount,
+      widthIn,
+      heightIn,
+      deployZoneWidthIn: hasDeployZones ? deployZoneWidthIn : null,
+    });
+    return {
+      id: scenarioId,
+      name: scenarioName,
+      widthIn,
+      heightIn,
+      ...(hasDeployZones ? { deployZoneWidthIn } : {}),
+      terrain: layout.terrain,
+      objectives: layout.objectives,
+      seed: sanitizedSeed,
+    };
+  }
+
   const rng = createSeededRng(options.seed);
 
   const objectives = buildObjectives(options.objectiveCount, widthIn, heightIn);
@@ -299,13 +309,12 @@ export function generateProceduralScenario(options: MapGeneratorOptions): Scenar
     (o, idx) => objectives.findIndex((other) => vecDist(o.pos, other.pos) < 0.1) === idx
   );
 
-  const sanitizedSeed = options.seed.trim() || 'arena';
   return {
-    id: `proc_${sanitizedSeed.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
-    name: options.name?.trim() || `${ARCHETYPE_NAMES[options.archetype]} [${sanitizedSeed}]`,
+    id: scenarioId,
+    name: scenarioName,
     widthIn,
     heightIn,
-    deployZoneWidthIn,
+    ...(hasDeployZones ? { deployZoneWidthIn } : {}),
     terrain,
     objectives: validObjectives,
     seed: sanitizedSeed,

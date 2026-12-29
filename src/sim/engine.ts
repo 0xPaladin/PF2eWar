@@ -204,6 +204,74 @@ function cloneAndOrientPack(
   return pack;
 }
 
+function findNearestSpawnPosition(
+  state: GameState,
+  start: Vec2,
+  size: 1 | 2 | 3,
+  ignoreUnitId: string,
+  extraCheck?: (candidate: Vec2) => boolean
+): Vec2 | null {
+  const isOpen = (candidate: Vec2): boolean => {
+    if (candidate.x < 0 || candidate.y < 0) return false;
+    if (!isValidPosition(candidate, size, ignoreUnitId, state).valid) return false;
+    return !extraCheck || extraCheck(candidate);
+  };
+
+  if (isOpen(start)) return null;
+
+  for (let radius = 0.25; radius <= 16; radius += 0.25) {
+    const samples = Math.max(8, Math.ceil((2 * Math.PI * radius) / 0.35));
+    for (let i = 0; i < samples; i++) {
+      const angle = (i / samples) * Math.PI * 2;
+      const candidate = {
+        x: Number((start.x + Math.cos(angle) * radius).toFixed(2)),
+        y: Number((start.y + Math.sin(angle) * radius).toFixed(2)),
+      };
+      if (isOpen(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * If a custom/dungeon scenario places walls over the default roster spawn
+ * points, nudge affected heroes/tokens to the nearest valid open position.
+ */
+function relocateBlockedSpawns(state: GameState): void {
+  for (const unit of Object.values(state.units)) {
+    if (unit.kind === 'HERO') {
+      const relocated = findNearestSpawnPosition(state, unit.pos, unit.size, unit.id);
+      if (relocated) unit.pos = relocated;
+    } else {
+      const squad = unit;
+      for (const model of squad.models) {
+        if (!model.alive) continue;
+        const checkSiblings = (candidate: Vec2): boolean => {
+          const minGap = getBaseRadiusIn(squad.size) * 2 - 0.02;
+          return squad.models.every(
+            (other) =>
+              !other.alive ||
+              other.tokenId === model.tokenId ||
+              vecDist(candidate, other.pos) >= minGap
+          );
+        };
+        const currentValid =
+          isValidPosition(model.pos, squad.size, squad.id, state).valid &&
+          checkSiblings(model.pos);
+        if (currentValid) continue;
+        const relocated = findNearestSpawnPosition(
+          state,
+          model.pos,
+          squad.size,
+          squad.id,
+          checkSiblings
+        );
+        if (relocated) model.pos = relocated;
+      }
+    }
+  }
+}
+
 export function createInitialGameState(options?: CustomMatchConfig): GameState {
   const scenario = structuredClone(options?.scenario ?? DEFAULT_SCENARIO);
   const rawPackA = options?.factionA ?? DEFAULT_VANGUARD_PACK;
@@ -298,6 +366,7 @@ export function createInitialGameState(options?: CustomMatchConfig): GameState {
     vfxQueue: [],
   };
 
+  relocateBlockedSpawns(state);
   return updateObjectiveControl(state);
 }
 

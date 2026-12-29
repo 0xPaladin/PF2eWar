@@ -115,6 +115,10 @@ ${rosterBody}
 }
 
 export function generateScenarioTypeScriptCode(scenario: ScenarioDef): string {
+  const deployLine =
+    scenario.deployZoneWidthIn && scenario.deployZoneWidthIn > 0
+      ? `  deployZoneWidthIn: ${scenario.deployZoneWidthIn},`
+      : '';
   return `import { ObjectiveMarker, ScenarioDef, TerrainPolygon } from '../sim/types';
 
 export const SCENARIO_NAME = ${JSON.stringify(scenario.name)};
@@ -128,7 +132,7 @@ export const DEFAULT_SCENARIO: ScenarioDef = {
   name: SCENARIO_NAME,
   widthIn: ${scenario.widthIn},
   heightIn: ${scenario.heightIn},
-  deployZoneWidthIn: ${scenario.deployZoneWidthIn},
+${deployLine}
   terrain: SCENARIO_TERRAIN,
   objectives: SCENARIO_OBJECTIVES,
   ${scenario.seed ? `seed: ${JSON.stringify(scenario.seed)},` : ''}

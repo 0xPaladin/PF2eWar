@@ -53,10 +53,12 @@ describe('Procedural Map Generator & Symmetry', () => {
       expect(scenario.terrain.length % 2).toBe(0);
       expect(scenario.terrain.length).toBeGreaterThanOrEqual(4);
 
+      const deployWidth = scenario.deployZoneWidthIn ?? 0;
+      expect(deployWidth).toBe(7);
       for (const poly of scenario.terrain) {
         for (const pt of poly.points) {
-          expect(pt.x).toBeGreaterThanOrEqual(scenario.deployZoneWidthIn + 0.5);
-          expect(pt.x).toBeLessThanOrEqual(scenario.widthIn - scenario.deployZoneWidthIn - 0.5);
+          expect(pt.x).toBeGreaterThanOrEqual(deployWidth + 0.5);
+          expect(pt.x).toBeLessThanOrEqual(scenario.widthIn - deployWidth - 0.5);
           expect(pt.y).toBeGreaterThanOrEqual(0.5);
           expect(pt.y).toBeLessThanOrEqual(scenario.heightIn - 0.5);
         }
@@ -94,5 +96,29 @@ describe('Procedural Map Generator & Symmetry', () => {
     expect(mir!.points.some((p) => p.x === 24 && p.y === 4)).toBe(true);
 
     expect(mirrorPolygon(sample, 'ASYMMETRIC', 36, 24)).toBeNull();
+  });
+
+  it('supports optional deployment zones (omitted when disabled)', () => {
+    const withZones = generateProceduralScenario({
+      seed: 'deploy-zones',
+      archetype: 'CROSSFIRE_OVERPASS',
+      density: 'STANDARD',
+      symmetry: 'ROTATIONAL_180',
+      objectiveCount: 3,
+    });
+    expect(withZones.deployZoneWidthIn).toBe(7);
+
+    const withoutZones = generateProceduralScenario({
+      seed: 'deploy-zones',
+      archetype: 'CROSSFIRE_OVERPASS',
+      density: 'STANDARD',
+      symmetry: 'ROTATIONAL_180',
+      objectiveCount: 3,
+      deployZoneWidthIn: null,
+    });
+    expect('deployZoneWidthIn' in withoutZones).toBe(false);
+    expect(withoutZones.terrain.length).toBeGreaterThan(0);
+    // Without deployment zones terrain is allowed in the former 7" edge strips.
+    expect(withoutZones.terrain.some((poly) => poly.points.some((pt) => pt.x < 7))).toBe(true);
   });
 });

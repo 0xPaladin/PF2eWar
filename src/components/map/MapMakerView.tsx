@@ -74,6 +74,10 @@ export const MapMakerView: React.FC = () => {
   const [procDensity, setProcDensity] = useState<MapDensity>('STANDARD');
   const [procSymmetry, setProcSymmetry] = useState<MapSymmetry>('ROTATIONAL_180');
   const [procObjectives, setProcObjectives] = useState<1 | 3 | 5>(3);
+  const [procDeployZones, setProcDeployZones] = useState(true);
+  const [procDeployWidth, setProcDeployWidth] = useState(7);
+  const isDungeonArchetype =
+    procArchetype === 'DUNGEON_ROOMS' || procArchetype === 'DUNGEON_CAVERNS';
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -235,12 +239,14 @@ export const MapMakerView: React.FC = () => {
       ctx.stroke();
     }
 
-    // Deployment Zones
-    const dzPx = scenario.deployZoneWidthIn * PIXELS_PER_INCH;
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
-    ctx.fillRect(0, 0, dzPx, bh);
-    ctx.fillStyle = 'rgba(34, 197, 94, 0.06)';
-    ctx.fillRect(bw - dzPx, 0, dzPx, bh);
+    // Deployment Zones (optional)
+    if (scenario.deployZoneWidthIn && scenario.deployZoneWidthIn > 0) {
+      const dzPx = scenario.deployZoneWidthIn * PIXELS_PER_INCH;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+      ctx.fillRect(0, 0, dzPx, bh);
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.06)';
+      ctx.fillRect(bw - dzPx, 0, dzPx, bh);
+    }
 
     // Center symmetry guide
     ctx.beginPath();
@@ -590,11 +596,21 @@ export const MapMakerView: React.FC = () => {
       density: procDensity,
       symmetry: procSymmetry,
       objectiveCount: procObjectives,
+      deployZoneWidthIn: procDeployZones ? procDeployWidth : null,
     });
     upsertScenario(generated);
     setSelectedPolyId(null);
     setSelectedObjId(null);
     showToast(`Generated "${generated.name}" (${generated.terrain.length} terrain blocks)`, 'success');
+  };
+
+  const setScenarioDeployZones = (enabled: boolean) => {
+    const { deployZoneWidthIn: _current, ...rest } = scenario;
+    if (enabled) {
+      upsertScenario({ ...rest, deployZoneWidthIn: 7 });
+    } else {
+      upsertScenario(rest);
+    }
   };
 
   const handleNewBlankMap = () => {
@@ -667,6 +683,37 @@ export const MapMakerView: React.FC = () => {
             className="w-full px-2.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white"
             placeholder="Scenario Name"
           />
+          <div className="flex items-center gap-2 text-[11px] text-slate-300">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(scenario.deployZoneWidthIn && scenario.deployZoneWidthIn > 0)}
+                onChange={(e) => setScenarioDeployZones(e.target.checked)}
+                className="accent-sky-500"
+              />
+              Deployment Zones
+            </label>
+            {scenario.deployZoneWidthIn && scenario.deployZoneWidthIn > 0 && (
+              <input
+                type="number"
+                min={1}
+                max={14}
+                step={0.5}
+                value={scenario.deployZoneWidthIn}
+                onChange={(e) =>
+                  upsertScenario({
+                    ...scenario,
+                    deployZoneWidthIn: Math.max(1, Math.min(14, Number(e.target.value) || 1)),
+                  })
+                }
+                className="w-16 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-xs text-white"
+                title="Deployment zone width (inches)"
+              />
+            )}
+            {scenario.deployZoneWidthIn && scenario.deployZoneWidthIn > 0 && (
+              <span className="text-slate-500">in</span>
+            )}
+          </div>
         </div>
 
         {/* Procedural Generator */}
@@ -696,13 +743,25 @@ export const MapMakerView: React.FC = () => {
           <div className="grid grid-cols-2 gap-1.5 text-[11px]">
             <select
               value={procArchetype}
-              onChange={(e) => setProcArchetype(e.target.value as MapArchetype)}
+              onChange={(e) => {
+                const next = e.target.value as MapArchetype;
+                const prevDungeon =
+                  procArchetype === 'DUNGEON_ROOMS' || procArchetype === 'DUNGEON_CAVERNS';
+                const nextDungeon =
+                  next === 'DUNGEON_ROOMS' || next === 'DUNGEON_CAVERNS';
+                setProcArchetype(next);
+                if (prevDungeon !== nextDungeon) {
+                  setProcDeployZones(!nextDungeon);
+                }
+              }}
               className="col-span-2 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white"
             >
               <option value="CROSSFIRE_OVERPASS">Archetype: Crossfire Overpass</option>
               <option value="SHATTERED_RUINS">Archetype: Shattered Ruins</option>
               <option value="FORTIFIED_CENTER">Archetype: Fortified Center</option>
               <option value="CORRIDOR_MAZE">Archetype: Corridor Maze</option>
+              <option value="DUNGEON_ROOMS">Archetype: Dungeon Rooms</option>
+              <option value="DUNGEON_CAVERNS">Archetype: Dungeon Caverns</option>
             </select>
             <select
               value={procDensity}
@@ -725,13 +784,43 @@ export const MapMakerView: React.FC = () => {
             <select
               value={procSymmetry}
               onChange={(e) => setProcSymmetry(e.target.value as MapSymmetry)}
-              className="col-span-2 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white"
+              disabled={isDungeonArchetype}
+              className="col-span-2 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white disabled:opacity-50"
+              title={isDungeonArchetype ? 'Dungeon archetypes are always asymmetric' : undefined}
             >
               <option value="ROTATIONAL_180">Symmetry: 180° Rotational</option>
               <option value="MIRROR_X">Symmetry: Horizontal Mirror</option>
               <option value="ASYMMETRIC">Symmetry: Asymmetric</option>
             </select>
+            <label className="col-span-2 inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={procDeployZones}
+                onChange={(e) => setProcDeployZones(e.target.checked)}
+                className="accent-sky-500"
+              />
+              Deployment Zones
+            </label>
+            {procDeployZones && (
+              <input
+                type="number"
+                min={1}
+                max={14}
+                step={0.5}
+                value={procDeployWidth}
+                onChange={(e) =>
+                  setProcDeployWidth(Math.max(1, Math.min(14, Number(e.target.value) || 1)))
+                }
+                className="col-span-2 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white"
+                title="Generator deployment zone width (inches)"
+              />
+            )}
           </div>
+          {isDungeonArchetype && (
+            <p className="text-[10px] text-slate-500 leading-snug">
+              Dungeon styles are generated asymmetric and are suitable for RPG or skirmish play.
+            </p>
+          )}
           <button
             onClick={handleGenerateMap}
             className="w-full py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer"

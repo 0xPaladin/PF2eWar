@@ -21,7 +21,7 @@ An open-source, setting-agnostic 2D tactical skirmish wargame engine powered by 
 - **Faction Studio (Force Builder)**
   Author factions, Hero chassis, slot & backpack loadouts, Minion squads, Gear cards, and Instant cards directly in the browser. Custom content persists automatically in `localStorage`.
 - **Map Maker & Seeded Procedural Arenas**
-  Draw cover polygons and objectives with box/poly tooling, lock symmetry, test Line-of-Sight rays, or generate reproducible arenas from a seed across multiple archetypes, densities, and symmetry modes.
+  Draw cover polygons and objectives with box/poly tooling, lock symmetry, test Line-of-Sight rays, or generate reproducible maps from a seed across open-arena and dungeon/cavern archetypes, densities, symmetry modes, and optional deployment zones (disable them for RPG-style encounter maps).
 - **JSON / TypeScript Export & Import**
   Export individual factions, maps, or complete engine bundles as JSON, generate ready-to-commit TypeScript faction/scenario modules, and validate/import pasted JSON packs.
 
@@ -33,7 +33,7 @@ The **Start Menu** (`StartMenuModal`) launches three workspaces:
 
 1. **Sandbox** — the interactive 2D tabletop match with HUD, card tray, combat log, defense/breach/instant-swap modals, and victory overlay.
 2. **Force Builder (Faction Studio)** — full CRUD for factions, Heroes, Minions, Gear cards, and Instant cards, with validation and a "Launch Custom Match" shortcut.
-3. **Map Editor (Map Maker)** — terrain polygon and objective authoring, LoS testing against the authored arena, symmetry-assisted drawing, and seeded procedural map generation.
+3. **Map Editor (Map Maker)** — terrain polygon and objective authoring, LoS testing against the authored arena, symmetry-assisted drawing, optional deployment zones, and seeded procedural map generation including **Dungeon Rooms** and **Dungeon Caverns** styles.
 
 ---
 
@@ -51,7 +51,9 @@ PF2eWar/
 │   │   ├── combat.ts           # 2d10 attack math, hit/breach probabilities, degradation bursts
 │   │   ├── engine.ts           # Pure state transitions (move, attack, swap, repair, instants, turns)
 │   │   ├── pf2eBenchmarks.ts   # PF2e benchmark lookup tables & scaling helpers
-│   │   ├── mapGenerator.ts     # Seeded procedural arena generator
+│   │   ├── mapGenerator.ts     # Seeded procedural arena generator (open + dungeon dispatch)
+│   │   ├── dungeonGenerator.ts # Dungeon rooms and cellular cavern generators (rot.js-adapted)
+│   │   ├── random.ts           # Deterministic seeded RNG helpers
 │   │   └── __tests__/          # Vitest unit suites for geometry, combat, engine, generation, export
 │   ├── data/                   # Pluggable setting, scenario, and faction definitions
 │   │   ├── registry.ts         # Default faction packs, FACTION_META helpers, and card/roster lookups
@@ -83,6 +85,7 @@ PF2eWar/
 ├── package.json
 ├── tsconfig.json
 ├── vite.config.ts
+├── THIRD_PARTY_NOTICES.md
 └── LICENSE
 ```
 

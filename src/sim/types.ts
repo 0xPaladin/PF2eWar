@@ -247,7 +247,8 @@ export interface ScenarioDef {
   name: string;
   widthIn: number;
   heightIn: number;
-  deployZoneWidthIn: number;
+  /** Optional; omitted or <= 0 means the scenario has no deployment zones. */
+  deployZoneWidthIn?: number;
   terrain: TerrainPolygon[];
   objectives: ObjectiveMarker[];
   seed?: string;

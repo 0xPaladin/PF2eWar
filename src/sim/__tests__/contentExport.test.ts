@@ -78,6 +78,24 @@ describe('JSON & TypeScript Content Export / Import & Custom Match Execution', (
     expect(scenarioTs).toContain('export const SCENARIO_TERRAIN: TerrainPolygon[]');
     expect(scenarioTs).toContain('export const SCENARIO_OBJECTIVES: ObjectiveMarker[]');
     expect(scenarioTs).toContain('export const DEFAULT_SCENARIO: ScenarioDef');
+    expect(scenarioTs).toContain('deployZoneWidthIn: 7');
+
+    const dungeon = generateProceduralScenario({
+      seed: 'ts-gen-dungeon',
+      archetype: 'DUNGEON_CAVERNS',
+      density: 'STANDARD',
+      symmetry: 'ASYMMETRIC',
+      objectiveCount: 3,
+      deployZoneWidthIn: null,
+    });
+    const dungeonTs = generateScenarioTypeScriptCode(dungeon);
+    expect(dungeonTs).not.toContain('deployZoneWidthIn:');
+    const parsedDungeon = parseAndValidateImportedJson(exportScenarioToJson(dungeon));
+    expect(parsedDungeon.ok).toBe(true);
+    if (parsedDungeon.ok) {
+      expect(parsedDungeon.scenarios[0].deployZoneWidthIn).toBeUndefined();
+      expect(parsedDungeon.scenarios[0].terrain.length).toBe(dungeon.terrain.length);
+    }
   });
 
   it('executes a full custom match using custom FactionPack and procedural ScenarioDef', () => {
